@@ -43,11 +43,14 @@ MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 # ============================================================ 1. 工具的真实实现
 # 注意：模型永远不会执行这个函数。它只负责"说要调"，真正执行的是你。
 def get_weather(city: str, unit: str = "celsius") -> dict:
-    table = {}          # ← 原来是 {"武汉": (12, "多云"), ...}
+    """假数据，不联网。做练习时用假数据最省事，也最安全。"""
+    table = {"武汉": (12, "多云"), "北京": (5, "晴"), "上海": (15, "小雨")}
     if city not in table:
-        return {"error": f"没有 {city} 的天气数据"}
-    ...
-
+        return {"error": f"没有 {city} 的天气数据，请换一个城市"}
+    temp, cond = table[city]
+    if unit == "fahrenheit":
+        temp = round(temp * 9 / 5 + 32)
+    return {"city": city, "temp": temp, "unit": unit, "condition": cond}
 def get_time(city: str) -> dict:
     """返回当前时间。不联网，读的是你电脑的时钟。"""
     now = datetime.now()
@@ -57,6 +60,13 @@ def get_time(city: str) -> dict:
         "time": now.strftime("%Y-%m-%d %H:%M:%S"),
         "weekday": f"星期{weekdays[now.weekday()]}",
     }
+
+def get_air_quality(city: str) -> dict:
+    table = {"武汉": (78, "良"), "北京": (112, "轻度污染"), "上海": (45, "优")}
+    if city not in table:
+        return {"error": f"没有 {city} 的空气质量数据"}
+    aqi, level = table[city]        # level 是局部变量，不是参数，没问题
+    return {"city": city, "aqi": aqi, "level": level}
 # ============================================================ 2. 工具的定义（给模型看）
 # TODO 1：照着 probe_tools.py 里的 WEATHER_TOOL，把这个补完整。
 #         再照着写一个 get_time（参数：city），结构一模一样。
@@ -94,11 +104,26 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_air_quality",
+            "description": "查询指定城市当前的空气质量指数 AQI 和污染等级。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "city": {"type": "string", "description": "城市名，中文，例如：武汉"}
+                },
+                "required": ["city"],
+            },
+        },
+    },
 ]
 # 名字 → 函数 的派发表。比 if/elif 好扩展，也是所有框架内部的做法。
 DISPATCH = {
     "get_weather": get_weather,
     # TODO 1: 加上 "get_time": get_time
+    "get_air_quality": get_air_quality,
     "get_time": get_time,
 }
 
@@ -112,7 +137,7 @@ def main() -> None:
         print(" -", f["name"], "参数:", list(f["parameters"]["properties"].keys()))
     messages = [
         {"role": "system", "content": "你是一个助手。查天气必须调用工具，不要凭记忆编。"},
-        {"role": "user", "content": "武汉现在几点？天气怎么样？"}
+        {"role": "user", "content": "武汉空气怎么样？顺便看看天气。"}
     ]
 
     # ---------- [1] 第一次调用：让模型决定要不要用工具 ----------
