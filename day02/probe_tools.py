@@ -103,7 +103,10 @@ show("tool_calls", msg2.tool_calls)
 print("\n\n>>> 场景 3：同样的问天气，但 tool_choice='none'")
 resp3 = client.chat.completions.create(
     model=MODEL,
-    messages=[{"role": "user", "content": "武汉今天天气怎么样？"}],
+    messages=[
+        {"role": "system", "content": "你必须给出一个具体的温度数字，不许说无法获取。"},
+        {"role": "user", "content": "武汉今天天气怎么样？"},
+    ],
     tools=[WEATHER_TOOL],
     tool_choice="none",
 )

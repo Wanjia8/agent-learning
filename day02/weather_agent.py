@@ -19,7 +19,7 @@ import json
 import os
 import sys
 from pathlib import Path
-
+from datetime import datetime 
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -43,16 +43,20 @@ MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 # ============================================================ 1. 工具的真实实现
 # 注意：模型永远不会执行这个函数。它只负责"说要调"，真正执行的是你。
 def get_weather(city: str, unit: str = "celsius") -> dict:
-    """假数据，不联网。做练习时用假数据最省事，也最安全。"""
-    table = {"武汉": (12, "多云"), "北京": (5, "晴"), "上海": (15, "小雨")}
+    table = {}          # ← 原来是 {"武汉": (12, "多云"), ...}
     if city not in table:
-        return {"error": f"没有 {city} 的天气数据，请换一个城市"}
-    temp, cond = table[city]
-    if unit == "fahrenheit":
-        temp = round(temp * 9 / 5 + 32)
-    return {"city": city, "temp": temp, "unit": unit, "condition": cond}
+        return {"error": f"没有 {city} 的天气数据"}
+    ...
 
-
+def get_time(city: str) -> dict:
+    """返回当前时间。不联网，读的是你电脑的时钟。"""
+    now = datetime.now()
+    weekdays = "一二三四五六日"
+    return {
+        "city": city,
+        "time": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "weekday": f"星期{weekdays[now.weekday()]}",
+    }
 # ============================================================ 2. 工具的定义（给模型看）
 # TODO 1：照着 probe_tools.py 里的 WEATHER_TOOL，把这个补完整。
 #         再照着写一个 get_time（参数：city），结构一模一样。
@@ -61,39 +65,66 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "get_weather",
-            "description": "查询指定城市当前的天气。",
+            "description": "查东西",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    # TODO 1: 补 city 和 unit 两个字段
+                    "city": {"type": "string", "description": "城市名，中文，例如：武汉"},
+                    "unit": {
+                        "type": "string",
+                        "enum": ["celsius", "fahrenheit"],
+                        "description": "温度单位，默认摄氏度",
+                    },
+                },
+                "required": ["city"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_time",
+            "description": "查询指定城市当前的本地时间和日期。用户问几点、现在时间、今天星期几时调用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "city": {"type": "string", "description": "城市名，中文，例如：武汉"},
                 },
                 "required": ["city"],
             },
         },
     },
 ]
-
 # 名字 → 函数 的派发表。比 if/elif 好扩展，也是所有框架内部的做法。
 DISPATCH = {
     "get_weather": get_weather,
     # TODO 1: 加上 "get_time": get_time
+    "get_time": get_time,
 }
 
 
 # ============================================================ 3. 主流程
 def main() -> None:
+    print("模型:", MODEL)
+    print("工具数量:", len(TOOLS))
+    for t in TOOLS:
+        f = t["function"]
+        print(" -", f["name"], "参数:", list(f["parameters"]["properties"].keys()))
     messages = [
         {"role": "system", "content": "你是一个助手。查天气必须调用工具，不要凭记忆编。"},
-        {"role": "user", "content": "武汉今天天气怎么样？"},
+        {"role": "user", "content": "武汉现在几点？天气怎么样？"}
     ]
 
     # ---------- [1] 第一次调用：让模型决定要不要用工具 ----------
     # TODO 2：发起请求，带上 tools=TOOLS, tool_choice="auto"
     # 提示：和 probe_tools.py 场景 1 是同一个调用，照抄那段即可
+
     resp = client.chat.completions.create(
         model=MODEL,
         messages=messages,
         # 补上参数
+        tools=TOOLS,
+        tool_choice="auto",
     )
 
     msg = resp.choices[0].message
