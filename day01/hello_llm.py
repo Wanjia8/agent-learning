@@ -24,14 +24,14 @@ client = OpenAI(
 MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 
 messages = [
-    {"role": "system", "content": "你是一位严谨的助教，回答不超过 100 字，不说废话。"},
-    {"role": "user", "content": "用一句话解释什么是 AI Agent。"},
+    {"role": "system", "content": "你是一位严谨的助教，不超过 100 字,不说废话。"},
+    {"role": "user", "content": "一句话解释什么是 AI Agent。"},
 ]
 
 resp = client.chat.completions.create(
     model=MODEL,
     messages=messages,
-    temperature=1.0,
+    temperature=1.5,
     max_tokens=200,
 )
 
